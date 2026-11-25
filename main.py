@@ -4,7 +4,7 @@ from mido import Message, MidiFile, MidiTrack
 from pathlib import Path
 
 ### PLIKI
-from pc import note, bend, aftertouch, PC
+from poly import note, bend, Poly
 
 ### STAŁE
 DEBUG = 1
@@ -24,11 +24,12 @@ if DEBUG == 1:
     print("")
 
 ### SORT
-PCs = [] # PC(track, id, info)
+Polys = [] # Poly(track, id, info)
 
 for track_num, track in enumerate(mid.tracks):
     # setup/track
     time = 0
+    Polys.append(Poly(track_num, 0))
 
     for msg in track:
 
@@ -37,43 +38,57 @@ for track_num, track in enumerate(mid.tracks):
 
         # dla komunikatu note_on
         if msg.type == 'note_on' and msg.velocity != 0:
-            # PCid setup
-            PCid = 0
-            active_pcs = []
-            for p in PCs:
+            # Polyid setup
+            Polyid = 0
+            active_Polys_ids = []
+            for p in Polys:
                 if p.track == track_num and p.active_note != -1:
-                    active_pcs.append(p.id)
-            active_pcs = list(set(active_pcs))
-            unactive = 0
-            while unactive in active_pcs:
-                unactive = unactive + 1
-            PCid = unactive
+                    active_Polys_ids.append(p.id)
+            active_Polys_ids = list(set(active_Polys_ids))
+            unactiveid = 0
+            while unactiveid in active_Polys_ids:
+                unactiveid = unactiveid + 1
+            Polyid = unactiveid
 
-            pc_exists = any(p.track == track_num and p.id == PCid for p in PCs)
-            if not pc_exists:
-                PCs.append(PC(track_num, PCid))
+            # dodanie nowego poly
+            poly_exists = any(p.track == track_num and p.id == Polyid for p in Polys)
+            if not poly_exists:
+                Polys.append(Poly(track_num, Polyid))
+                # pitch bend + volume info pass
+                for p in Polys:
+                    if p.track == Polys[-1].track and p.id != Polys[-1].id and p.bends:
+                        Polys[-1].bends.append(p.bends[-1])
+                        break
+                for p in Polys:
+                    if p.track == Polys[-1].track and p.id != Polys[-1].id and p.volumes:
+                        Polys[-1].volumes.append(p.volumes[-1])
+                        break
 
-            # dodanie informacji do PC
-            for p in PCs:
-                p: PC
-                if PCid == p.id and track_num == p.track:
+            # dodanie informacji do Poly
+            for p in Polys:
+                p: Poly
+                if Polyid == p.id and track_num == p.track:
                     p.add_info(msg, time)
                     break
 
         # dla komunikatów wyłączenia nuty
         elif msg.type == "note_off" or (msg.type == 'note_on' and msg.velocity == 0):
-            for p in PCs:
+            for p in Polys:
                 if p.track == track_num and p.active_note == msg.note:
                     p.add_info(msg, time)
-                    break  # POPRAWKA 2: zwalniamy tylko jeden pasujący głos PC
+                    break
 
-        # dla innych komunikatów (bend, aftertouch, itp.)
+        # dla innych komunikatów (bend, volume itp.)
         else:
-            for p in PCs:
+            for p in Polys:
                 if p.track == track_num:
                     p.add_info(msg, time)
 
+    #usuniecie pustych poli (track metadanych)
+    if not Polys[-1].notes:
+        Polys.pop()
+
 #debug info
 if DEBUG == 1:
-    for p in PCs:
+    for p in Polys:
         p.display()
