@@ -1,74 +1,86 @@
 import mido
-from mido import Message, MidiFile, MidiTrack
-from pathlib import Path
 
-class note: # note number + ON + velocity (1 + 2 + 3)
 
-    def __init__(self, value, velocity, time):
+class Note:
+    def __init__(self, value: int, velocity: int, time: int):
         self.value = value
         self.velocity = velocity
         self.time = time
         self.polyid = None
 
-class noteoff: # note off
 
-    def __init__(self, time):
+class NoteOff:
+    def __init__(self, time: int):
         self.time = time
         self.polyid = None
 
-class bend: # 4
 
-    def __init__(self, value, time):
+class Bend:
+    def __init__(self, value: int, time: int):
         self.value = value
         self.time = time
         self.polyid = None
 
-class volume: # 7
 
-    def __init__(self, value, time):
+class Volume:
+    def __init__(self, value: int, time: int):
         self.value = value
-        self.time = time      
+        self.time = time
         self.polyid = None
+
 
 class Poly:
+    def __init__(self, track: int, channel: int, poly_id: int):
+        self.notes: list[Note] = []
+        self.noteoffs: list[NoteOff] = []
+        self.bends: list[Bend] = []
+        self.volumes: list[Volume] = []
 
-    def __init__(self, track, id):
-        self.notes = []
-        self.noteoffs = []
-        self.bends = []
-        self.volumes = []
-        self.active_note = -1
-        self.id = id
-        self.track = track
+        self.active_note: int = -1
+        self.last_off_time: int = -1 
+        self.id: int = poly_id
+        self.track: int = track
+        self.channel: int = channel
 
-    def add_note(self, note: note):
-        note.polyid = self.id
-        self.notes.append(note)
-    def add_noteoff(self, noteoff: noteoff):
-        noteoff.polyid = self.id
-        self.noteoffs.append(noteoff)
-    def add_bend(self, bend: bend):
-        bend.polyid = self.id
-        self.bends.append(bend)
-    def add_volume(self, volume: volume):
-        volume.polyid = self.id
-        self.volumes.append(volume)
+    def add_note(self, n: Note):
+        n.polyid = self.id
+        self.notes.append(n)
 
-    def add_info(self, msg: mido.Message, time):
+    def add_noteoff(self, noff: NoteOff):
+        noff.polyid = self.id
+        self.noteoffs.append(noff)
+
+    def add_bend(self, b: Bend):
+        b.polyid = self.id
+        self.bends.append(b)
+
+    def add_volume(self, v: Volume):
+        v.polyid = self.id
+        self.volumes.append(v)
+
+    def reset_state(self, time: int):
+        if self.active_note != -1:
+            self.active_note = -1
+            self.last_off_time = time
+            self.add_noteoff(NoteOff(time))
+
+    def add_info(self, msg: mido.Message, time: int):
         if msg.type == 'note_on' and msg.velocity > 0:
-            self.add_note(note(msg.note, msg.velocity, time))
+            self.add_note(Note(msg.note, msg.velocity, time))
             self.active_note = msg.note
+
         elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
             if self.active_note == msg.note:
-                self.active_note = -1
-            self.add_noteoff(noteoff(time))
+                self.reset_state(time)
+
         elif msg.type == 'pitchwheel':
-            self.add_bend(bend(msg.pitch, time))
+            self.add_bend(Bend(msg.pitch, time))
+
         elif msg.type == 'control_change' and msg.control == 7:
-            self.add_volume(volume(msg.value, time))
+            self.add_volume(Volume(msg.value, time))
 
     def display(self):
-        print(f"===== POLY{self.id} Track{self.track} =====")
+        print(f"===== POLY {self.id} | Track {self.track} | Channel {self.channel} =====")
         print("=== notes ===")
         for n in self.notes:
             print(f"Note: {n.value} | Velocity: {n.velocity} | Time: {n.time}")
@@ -78,6 +90,6 @@ class Poly:
         print("=== bends ===")
         for b in self.bends:
             print(f"Pitch: {b.value} | Time: {b.time}")
-        print ("=== volumes ===")
+        print("=== volumes ===")
         for v in self.volumes:
             print(f"Value: {v.value} | Time: {v.time}")
